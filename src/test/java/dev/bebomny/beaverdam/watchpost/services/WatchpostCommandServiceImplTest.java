@@ -4,7 +4,9 @@ import dev.bebomny.beaverdam.downloader.events.TorrentDownloadRequestEvent;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesParam;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesStateDetailsResult;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesUpdateRequest;
+import dev.bebomny.beaverdam.watchpost.dto.AniListDto;
 import dev.bebomny.beaverdam.watchpost.entities.AnimeRssItem;
+import dev.bebomny.beaverdam.watchpost.entities.ShowMetadata;
 import dev.bebomny.beaverdam.watchpost.entities.ShowSeries;
 import dev.bebomny.beaverdam.watchpost.listeners.WatchpostRefetchRequestedEvent;
 import dev.bebomny.beaverdam.watchpost.repos.AnimeRssItemRepository;
@@ -15,10 +17,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionOperations;
 
+import java.lang.reflect.Method;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
@@ -42,17 +51,25 @@ class WatchpostCommandServiceImplTest {
     @Mock
     private ApplicationEventPublisher eventPublisher;
 
+    private TransactionOperations transactionOperations;
     private WatchpostCommandServiceImpl service;
 
     @BeforeEach
     void setUp() {
+        transactionOperations = spy(new TransactionOperations() {
+            @Override
+            public <T> T execute(TransactionCallback<T> action) {
+                return action.doInTransaction(new SimpleTransactionStatus());
+            }
+        });
         service = new WatchpostCommandServiceImpl(
                 rssFeedRepository,
                 showSeriesRepository,
                 animeRssItemRepository,
                 aniListApiService,
                 showMetadataRepository,
-                eventPublisher
+                eventPublisher,
+                transactionOperations
         );
     }
 
@@ -161,5 +178,72 @@ class WatchpostCommandServiceImplTest {
 
         assertThatThrownBy(() -> service.updateShowSeriesState(77L, request))
                 .isInstanceOf(NoSuchElementException.class);
+    }
+
+    @Test
+    void manuallyAssignAniListIdIsNotAnnotatedTransactional() throws NoSuchMethodException {
+        Method method = WatchpostCommandServiceImpl.class.getMethod(
+                "manuallyAssignAniListIdAndFetchMetadata", Long.class, Long.class);
+
+        assertThat(method.isAnnotationPresent(Transactional.class)).isFalse();
+    }
+
+    @Test
+    void manuallyAssignAniListIdFetchesMetadataOutsideTransactionThenSavesInsideTransaction() {
+        ShowSeries series = ShowSeries.builder().id(10L).seriesName("Lycoris Recoil").build();
+        AniListDto.Media media = new AniListDto.Media(
+                143270L,
+                50709L,
+                new AniListDto.Title("Lycoris Recoil", "Lycoris Recoil"),
+                new AniListDto.CoverImage("https://img.example/cover.jpg"),
+                "Action anime",
+                List.of("Action", "Slice of Life"),
+                "FINISHED"
+        );
+        when(showSeriesRepository.existsById(10L)).thenReturn(true);
+        when(aniListApiService.fetchAnimeMetadataById(10L, 143270L)).thenReturn(Optional.of(media));
+        when(showSeriesRepository.findById(10L)).thenReturn(Optional.of(series));
+        when(showMetadataRepository.findByShowSeriesId(10L)).thenReturn(Optional.empty());
+
+        service.manuallyAssignAniListIdAndFetchMetadata(10L, 143270L);
+
+        InOrder inOrder = inOrder(showSeriesRepository, aniListApiService, transactionOperations, showMetadataRepository);
+        inOrder.verify(showSeriesRepository).existsById(10L);
+        inOrder.verify(aniListApiService).fetchAnimeMetadataById(10L, 143270L);
+        inOrder.verify(transactionOperations).executeWithoutResult(any());
+        inOrder.verify(showSeriesRepository).findById(10L);
+        inOrder.verify(showMetadataRepository).findByShowSeriesId(10L);
+        ArgumentCaptor<ShowMetadata> metadataCaptor = ArgumentCaptor.forClass(ShowMetadata.class);
+        inOrder.verify(showMetadataRepository).save(metadataCaptor.capture());
+
+        ShowMetadata saved = metadataCaptor.getValue();
+        assertThat(saved.getShowSeries()).isSameAs(series);
+        assertThat(saved.getAnilistId()).isEqualTo(143270L);
+        assertThat(saved.getMalId()).isEqualTo(50709L);
+        assertThat(saved.getLocalizedName()).isEqualTo("Lycoris Recoil");
+        assertThat(saved.getCoverImageUrl()).isEqualTo("https://img.example/cover.jpg");
+        assertThat(saved.getGenres()).isEqualTo("Action, Slice of Life");
+    }
+
+    @Test
+    void manuallyAssignAniListIdFailsFastWithoutCallingAniListWhenSeriesMissing() {
+        when(showSeriesRepository.existsById(99L)).thenReturn(false);
+
+        assertThatThrownBy(() -> service.manuallyAssignAniListIdAndFetchMetadata(99L, 143270L))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(aniListApiService, showMetadataRepository, transactionOperations);
+    }
+
+    @Test
+    void manuallyAssignAniListIdPropagatesTransientAniListErrorWithoutOpeningWriteTransaction() {
+        when(showSeriesRepository.existsById(10L)).thenReturn(true);
+        when(aniListApiService.fetchAnimeMetadataById(10L, 143270L))
+                .thenThrow(new AniListApiException("AniList unavailable"));
+
+        assertThatThrownBy(() -> service.manuallyAssignAniListIdAndFetchMetadata(10L, 143270L))
+                .isInstanceOf(AniListApiException.class);
+
+        verifyNoInteractions(transactionOperations, showMetadataRepository);
     }
 }
