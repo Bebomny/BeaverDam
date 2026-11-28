@@ -3,6 +3,7 @@ package dev.bebomny.beaverdam.watchpost.services;
 import dev.bebomny.beaverdam.watchpost.events.WatchpostMetadataNotFoundEvent;
 import dev.bebomny.beaverdam.watchpost.dto.AniListDto;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
@@ -18,9 +19,17 @@ import java.util.Optional;
 @Service
 public class AniListApiService {
 
-    private final ApplicationEventPublisher eventPublisher;
+    private static final int MAX_RATE_LIMIT_RETRIES = 3;
+    private static final long RATE_LIMIT_BACKOFF_MS = 60_000L;
 
+    @FunctionalInterface
+    interface SleepStrategy {
+        void sleep(long millis) throws InterruptedException;
+    }
+
+    private final ApplicationEventPublisher eventPublisher;
     private final RestClient restClient;
+    private final SleepStrategy sleepStrategy;
 
     private static final String TITLE_SEARCH_QUERY = """
             query ($search: String) {
@@ -60,12 +69,21 @@ public class AniListApiService {
             }
             """;
 
+    @Autowired
     public AniListApiService(@Qualifier("vpnHttpClient") HttpClient vpnHttpClient, ApplicationEventPublisher applicationEventPublisher) {
-        this.eventPublisher = applicationEventPublisher;
+        this(buildRestClient(vpnHttpClient), applicationEventPublisher, Thread::sleep);
+    }
 
+    AniListApiService(RestClient restClient, ApplicationEventPublisher applicationEventPublisher, SleepStrategy sleepStrategy) {
+        this.restClient = restClient;
+        this.eventPublisher = applicationEventPublisher;
+        this.sleepStrategy = sleepStrategy;
+    }
+
+    private static RestClient buildRestClient(HttpClient vpnHttpClient) {
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(vpnHttpClient);
 
-        this.restClient = RestClient.builder()
+        return RestClient.builder()
                 .requestFactory(requestFactory)
                 .baseUrl("https://graphql.anilist.co")
                 .defaultHeader("Accept", MediaType.APPLICATION_JSON_VALUE)
@@ -76,8 +94,7 @@ public class AniListApiService {
     public Optional<AniListDto.Media> fetchAnimeMetadata(String cleanTitle, Long seriesId) {
         AniListDto.GraphQLRequest requestPayload = new AniListDto.GraphQLRequest(TITLE_SEARCH_QUERY, new AniListDto.SearchVariables(cleanTitle));
 
-        int maxRetries = 3;
-        for (int attempt = 1; attempt <= maxRetries; attempt++) {
+        for (int attempt = 1; attempt <= MAX_RATE_LIMIT_RETRIES; attempt++) {
             try {
                 AniListDto.Response response = restClient.post()
                         .body(requestPayload)
@@ -87,23 +104,29 @@ public class AniListApiService {
                 if (response != null && response.data() != null && response.data().media() != null) {
                     return Optional.of(response.data().media());
                 }
-                break;
+                return Optional.empty();
             } catch (HttpClientErrorException.NotFound e) {
                 log.atWarn().log("AniList found no results for: {}", cleanTitle);
                 //TODO: make this an alert, and make the user assign this manually
                 eventPublisher.publishEvent(new WatchpostMetadataNotFoundEvent(cleanTitle, seriesId));
-                break;
+                return Optional.empty();
             } catch (HttpClientErrorException.TooManyRequests e) {
-                log.atWarn().log("AniList Rate Limit hit on attempt {}/{} for {}", attempt, maxRetries, cleanTitle);
+                log.atWarn().log("AniList Rate Limit hit on attempt {}/{} for {}", attempt, MAX_RATE_LIMIT_RETRIES, cleanTitle);
+                if (attempt == MAX_RATE_LIMIT_RETRIES) {
+                    throw new AniListApiException(
+                            "AniList rate limit exhausted after " + MAX_RATE_LIMIT_RETRIES + " attempts for: " + cleanTitle, e);
+                }
                 try {
-                    Thread.sleep(60000);
+                    sleepStrategy.sleep(RATE_LIMIT_BACKOFF_MS);
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
-                    return Optional.empty();
+                    throw new AniListApiException("Interrupted while waiting to retry AniList request for: " + cleanTitle, ie);
                 }
+            } catch (AniListApiException e) {
+                throw e;
             } catch (Exception e) {
                 log.atError().log("Failed to fetch data from AniList for {}", cleanTitle, e);
-                break;
+                throw new AniListApiException("Failed to fetch data from AniList for: " + cleanTitle, e);
             }
         }
 
@@ -122,12 +145,13 @@ public class AniListApiService {
             if (response != null && response.data() != null && response.data().media() != null) {
                 return Optional.of(response.data().media());
             }
+            return Optional.empty();
         } catch (HttpClientErrorException.NotFound e) {
-            log.atWarn().log("AniList found no results for ID: {} while searching by id. Are you sure you got the ID correctly?", seriesId);
+            log.atWarn().log("AniList found no results for AniList ID: {} (series ID: {}). Are you sure you got the ID correctly?", aniListId, seriesId);
+            return Optional.empty();
         } catch (Exception e) {
-            log.atError().log("Failed to fetch data from AniList for ID {}", seriesId, e);
+            log.atError().log("Failed to fetch data from AniList for AniList ID {} (series ID: {})", aniListId, seriesId, e);
+            throw new AniListApiException("Failed to fetch data from AniList for AniList ID: " + aniListId, e);
         }
-
-        return Optional.empty();
     }
 }
