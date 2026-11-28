@@ -15,8 +15,9 @@ import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.components.buttons.Button;
 import net.dv8tion.jda.api.entities.MessageEmbed;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -31,7 +32,8 @@ public class WatchpostEventListener {
 
     private final DiscordMessagingService messagingService;
 
-    @ApplicationModuleListener
+    @Async
+    @TransactionalEventListener
     public void onNewAnimeItem(WatchpostNewAnimeItemEvent event) {
         if (event.seriesName() == null || event.rawItemName() == null) {
             log.atError().log("Malformed Event. New anime item has missing crucial fields");
@@ -107,7 +109,8 @@ public class WatchpostEventListener {
         return embedBuilder.build();
     }
 
-    @ApplicationModuleListener
+    @Async
+    @TransactionalEventListener
     public void onNewShowSeriesEvent(WatchpostNewShowSeriesEvent event) {
         MessageEmbed embed = createNewShowSeriesEmbed(
                 event.showSeriesName(), event.showSeriesId(),

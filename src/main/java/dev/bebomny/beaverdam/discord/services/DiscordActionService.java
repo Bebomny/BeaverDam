@@ -25,6 +25,13 @@ public class DiscordActionService {
         uiMsgRepository.deleteByDiscordMessageId(messageId);
     }
 
+    @Transactional(readOnly = true)
+    public boolean hasUiMessageMapping(String targetModule, String targetItemType, Long targetItemId) {
+        return uiMsgRepository
+                .findFirstByTargetModuleAndTargetItemTypeAndTargetItemId(targetModule, targetItemType, targetItemId)
+                .isPresent();
+    }
+
     @Transactional
     public void saveMappingAndPublishAnimeDisplayed(DiscordUiMessage partialMapping) {
         uiMsgRepository.save(partialMapping);

@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.components.actionrow.ActionRow;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
 import org.springframework.beans.factory.annotation.Value;
@@ -50,17 +51,28 @@ public class DiscordMessagingService {
             throw new IllegalArgumentException(String.format("Too many action components! For embed %s", embed.getTitle()));
         }
 
+        if (discordActionService.hasUiMessageMapping(
+                partialMapping.getTargetModule(),
+                partialMapping.getTargetItemType(),
+                partialMapping.getTargetItemId())) {
+            log.atInfo().log("Discord UI message mapping already exists for {}:{}:{}; skipping duplicate send",
+                    partialMapping.getTargetModule(), partialMapping.getTargetItemType(), partialMapping.getTargetItemId());
+            return;
+        }
+
         TextChannel channel = resolveChannel(targetChannel);
-        if (channel == null) return;
+        if (channel == null) {
+            throw new IllegalStateException("Could not resolve Discord text channel for target: " + targetChannel);
+        }
 
-        channel.sendMessageEmbeds(embed)
+        Message sentMessage = channel.sendMessageEmbeds(embed)
                 .addComponents(actionRows)
-                .queue(msg -> {
-                    partialMapping.setDiscordMessageId(msg.getIdLong());
-                    partialMapping.setDiscordChannelId(channel.getIdLong());
+                .complete();
 
-                    discordActionService.saveMappingAndPublishAnimeDisplayed(partialMapping);
-                }, error -> log.atError().log("Failed to send message to {}", targetChannel, error));
+        partialMapping.setDiscordMessageId(sentMessage.getIdLong());
+        partialMapping.setDiscordChannelId(channel.getIdLong());
+
+        discordActionService.saveMappingAndPublishAnimeDisplayed(partialMapping);
     }
 
     /**
