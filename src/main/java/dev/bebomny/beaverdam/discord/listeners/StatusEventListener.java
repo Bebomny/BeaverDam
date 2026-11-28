@@ -7,9 +7,14 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.entities.Message;
+import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import net.dv8tion.jda.api.exceptions.ErrorResponseException;
+import net.dv8tion.jda.api.requests.ErrorResponse;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.awt.*;
 import java.time.LocalDateTime;
@@ -23,11 +28,13 @@ public class StatusEventListener {
 
     private static final String WATCHPOST_MODULE = "watchpost";
     private static final String ANIME_RSS_ITEM_TYPE = "anime_rss_item";
+    private static final String DOWNLOADED_AT_FIELD = "Downloaded at";
 
     private final JDA jda;
     private final DiscordUiMessageRepository uiMsgRepository;
 
-    @ApplicationModuleListener
+    @Async
+    @TransactionalEventListener
     public void onAnimeItemDownloadFinish(TorrentDownloadFinishedEvent event) {
         Optional<DiscordUiMessage> mappingOpt = uiMsgRepository
                 .findFirstByTargetModuleAndTargetItemTypeAndTargetItemId(
@@ -44,20 +51,42 @@ public class StatusEventListener {
         if (channel == null) {
             log.atWarn().log("Channel resolution failed for channel id {} from item id {}",
                     mapping.getDiscordChannelId(), event.referenceId());
+            throw new IllegalStateException("Channel resolution failed for channel id "
+                    + mapping.getDiscordChannelId() + " from item id " + event.referenceId());
+        }
+
+        Message message;
+        try {
+            message = channel.retrieveMessageById(mapping.getDiscordMessageId()).complete();
+        } catch (ErrorResponseException e) {
+            if (e.getErrorResponse() == ErrorResponse.UNKNOWN_MESSAGE) {
+                log.atWarn().log("Discord message {} no longer exists for item {}; skipping embed update",
+                        mapping.getDiscordMessageId(), event.referenceId());
+                return;
+            }
+            throw e;
+        }
+
+        if (message.getEmbeds().isEmpty()) {
+            return;
+        }
+
+        MessageEmbed existingEmbed = message.getEmbeds().getFirst();
+        boolean alreadyMarkedDownloaded = existingEmbed.getFields().stream()
+                .anyMatch(field -> DOWNLOADED_AT_FIELD.equals(field.getName()));
+        if (alreadyMarkedDownloaded) {
+            log.atInfo().log("Discord message {} for item {} is already marked downloaded; skipping duplicate edit",
+                    mapping.getDiscordMessageId(), event.referenceId());
             return;
         }
 
         //Edit the embed with a new "Downloaded At" Field
-        channel.retrieveMessageById(mapping.getDiscordMessageId()).queue(message -> {
-            if (message.getEmbeds().isEmpty()) return;
+        EmbedBuilder newEmbed = new EmbedBuilder(existingEmbed);
+        String timeNow = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm dd.MM.yyyy"));
+        newEmbed.addField(DOWNLOADED_AT_FIELD, timeNow, true);
+        newEmbed.setColor(Color.GREEN);
 
-            EmbedBuilder newEmbed = new EmbedBuilder(message.getEmbeds().getFirst());
-            String timeNow = LocalDateTime.now().format(DateTimeFormatter.ofPattern("HH:mm dd.MM.yyyy"));
-            newEmbed.addField("Downloaded at", timeNow, true);
-            newEmbed.setColor(Color.GREEN);
-
-            message.editMessageEmbeds(newEmbed.build()).queue();
-        }, error -> log.atWarn().log("Failed to edit a message for item {}, {}", event.referenceId(), error.getMessage()));
+        message.editMessageEmbeds(newEmbed.build()).complete();
     }
 
 }

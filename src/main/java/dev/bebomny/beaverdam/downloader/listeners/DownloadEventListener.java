@@ -6,8 +6,10 @@ import dev.bebomny.beaverdam.downloader.services.TorrentManagerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.modulith.events.ApplicationModuleListener;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionOperations;
 
 @Slf4j
 @Component
@@ -16,8 +18,10 @@ public class DownloadEventListener {
 
     private final TorrentManagerService torrentManagerService;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionOperations transactionOperations;
 
-    @ApplicationModuleListener
+    @Async
+    @TransactionalEventListener
     public void onDownloadRequested(TorrentDownloadRequestEvent event) {
         log.atInfo().log("Received TorrentDownloadRequestEvent for reference Id: {}", event.referenceId());
 
@@ -29,6 +33,8 @@ public class DownloadEventListener {
                 event.customShareRatio()
         );
 
-        eventPublisher.publishEvent(new TorrentDownloadFinishedEvent(event.referenceId()));
+        transactionOperations.executeWithoutResult(status ->
+                eventPublisher.publishEvent(new TorrentDownloadFinishedEvent(event.referenceId()))
+        );
     }
 }

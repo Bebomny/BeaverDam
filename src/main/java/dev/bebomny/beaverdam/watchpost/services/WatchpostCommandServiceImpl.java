@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -37,6 +38,7 @@ public class WatchpostCommandServiceImpl implements WatchpostCommandApi {
     private final AniListApiService aniListApiService;
     private final ShowMetadataRepository showMetadataRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final TransactionOperations transactionOperations;
 
     @Value("${watchpost.downloader.default_tag:beaverdam}")
     private String defaultDownloadTag = "beaverdam";
@@ -106,27 +108,32 @@ public class WatchpostCommandServiceImpl implements WatchpostCommandApi {
     }
 
     @Override
-    @Transactional
     public void manuallyAssignAniListIdAndFetchMetadata(Long showSeriesId, Long aniListId) {
-        ShowSeries series = showSeriesRepository.findById(showSeriesId)
-                .orElseThrow(() -> new IllegalArgumentException("Series id: " + showSeriesId + " not found"));
+        if (!showSeriesRepository.existsById(showSeriesId)) {
+            throw new IllegalArgumentException("Series id: " + showSeriesId + " not found");
+        }
 
         AniListDto.Media media = aniListApiService.fetchAnimeMetadataById(showSeriesId, aniListId)
                 .orElseThrow(() -> new IllegalArgumentException("AniListId: " + aniListId + " not found"));
 
-        ShowMetadata metadata = showMetadataRepository.findByShowSeriesId(showSeriesId)
-                .orElse(ShowMetadata.builder().showSeries(series).build());
+        transactionOperations.executeWithoutResult(status -> {
+            ShowSeries series = showSeriesRepository.findById(showSeriesId)
+                    .orElseThrow(() -> new IllegalArgumentException("Series id: " + showSeriesId + " not found"));
 
-        metadata.setAnilistId(media.id());
-        metadata.setMalId(media.idMal());
-        metadata.setLocalizedName(media.getBestTitle());
-        metadata.setCoverImageUrl(media.coverImage() != null ? media.coverImage().large() : null);
-        metadata.setSynopsis(media.description());
-        metadata.setGenres(media.getGenresAsString());
-        metadata.setStatus(media.status());
+            ShowMetadata metadata = showMetadataRepository.findByShowSeriesId(showSeriesId)
+                    .orElseGet(() -> ShowMetadata.builder().showSeries(series).build());
 
-        showMetadataRepository.save(metadata);
-        log.atInfo().log("Manual anilistId assignment for id {} '{}'. Successful",  aniListId, media.getBestTitle());
+            metadata.setAnilistId(media.id());
+            metadata.setMalId(media.idMal());
+            metadata.setLocalizedName(media.getBestTitle());
+            metadata.setCoverImageUrl(media.coverImage() != null ? media.coverImage().large() : null);
+            metadata.setSynopsis(media.description());
+            metadata.setGenres(media.getGenresAsString());
+            metadata.setStatus(media.status());
+
+            showMetadataRepository.save(metadata);
+        });
+        log.atInfo().log("Manual anilistId assignment for id {} '{}'. Successful", aniListId, media.getBestTitle());
     }
 
     @Override
