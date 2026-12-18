@@ -12,6 +12,7 @@ import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.io.Closeable;
@@ -58,13 +59,13 @@ public class DockerLogMonitorService {
                 });
     }
 
+    @Async
     public void startMonitoring(String containerName) {
-        if (watchedContainers.contains(containerName)) {
+        if (!watchedContainers.add(containerName)) {
             log.atInfo().log("Container '{}' is already being monitored", containerName);
             return;
         }
 
-        watchedContainers.add(containerName);
         attachLogStream(containerName);
     }
     
