@@ -1,8 +1,8 @@
 package dev.bebomny.beaverdam.downloader.client;
 
 import dev.bebomny.beaverdam.downloader.config.QBittorrentProperties;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
@@ -17,7 +17,6 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class QBittorrentClient {
 
     private static final String USER_AGENT = "BeaverDam - Private Discord Bot";
@@ -27,6 +26,13 @@ public class QBittorrentClient {
 
     private final AtomicReference<String> authCookie = new AtomicReference<>(null);
     private final Object authLock = new Object();
+
+    public QBittorrentClient(
+            @Qualifier("qbittorrentRestClient") RestClient restClient,
+            QBittorrentProperties properties) {
+        this.restClient = restClient;
+        this.properties = properties;
+    }
 
     /**
      * Adds a torrent to qbittorrent

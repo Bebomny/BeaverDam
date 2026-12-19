@@ -1,5 +1,6 @@
 package dev.bebomny.beaverdam.downloader.config;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -9,9 +10,12 @@ import org.springframework.web.client.RestClient;
 @EnableConfigurationProperties(QBittorrentProperties.class)
 public class QBittorrentConfig {
 
-    @Bean
-    public RestClient qbittorrentRestClient(QBittorrentProperties properties) {
-        return RestClient.builder()
+    @Bean("qbittorrentRestClient")
+    public RestClient qbittorrentRestClient(
+            ObjectProvider<RestClient.Builder> restClientBuilderProvider,
+            QBittorrentProperties properties) {
+        return restClientBuilderProvider.getIfAvailable(RestClient::builder)
+                .clone()
                 .baseUrl(properties.baseUrl())
                 .build();
     }
