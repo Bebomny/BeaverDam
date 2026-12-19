@@ -1,5 +1,6 @@
 package dev.bebomny.beaverdam.discord.listeners;
 
+import dev.bebomny.beaverdam.discord.JdaProvider;
 import dev.bebomny.beaverdam.discord.entities.DiscordUiMessage;
 import dev.bebomny.beaverdam.discord.repos.DiscordUiMessageRepository;
 import dev.bebomny.beaverdam.downloader.events.TorrentDownloadFinishedEvent;
@@ -37,6 +38,8 @@ import static org.mockito.Mockito.*;
 class StatusEventListenerTest {
 
     @Mock
+    private JdaProvider jdaProvider;
+    @Mock
     private JDA jda;
     @Mock
     private DiscordUiMessageRepository uiMsgRepository;
@@ -53,7 +56,7 @@ class StatusEventListenerTest {
 
     @BeforeEach
     void setUp() {
-        listener = new StatusEventListener(jda, uiMsgRepository);
+        listener = new StatusEventListener(jdaProvider, uiMsgRepository);
     }
 
     @Test
@@ -74,7 +77,19 @@ class StatusEventListenerTest {
         listener.onAnimeItemDownloadFinish(new TorrentDownloadFinishedEvent(55L));
 
         verify(uiMsgRepository).findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L);
-        verifyNoInteractions(jda);
+        verifyNoInteractions(jdaProvider, jda);
+    }
+
+    @Test
+    void onAnimeItemDownloadFinishThrowsWhenJdaNotInitializedYet() {
+        DiscordUiMessage mapping = createMapping(55L);
+        when(uiMsgRepository.findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L))
+                .thenReturn(Optional.of(mapping));
+        when(jdaProvider.getJda()).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> listener.onAnimeItemDownloadFinish(new TorrentDownloadFinishedEvent(55L)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("JDA is not initialized yet");
     }
 
     @Test
@@ -84,6 +99,7 @@ class StatusEventListenerTest {
 
         when(uiMsgRepository.findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L))
                 .thenReturn(Optional.of(mapping));
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById(123456L)).thenReturn(textChannel);
         when(textChannel.retrieveMessageById(789012L)).thenReturn(retrieveMessageAction);
         when(retrieveMessageAction.complete()).thenReturn(message);
@@ -113,6 +129,7 @@ class StatusEventListenerTest {
 
         when(uiMsgRepository.findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L))
                 .thenReturn(Optional.of(mapping));
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById(123456L)).thenReturn(textChannel);
         when(textChannel.retrieveMessageById(789012L)).thenReturn(retrieveMessageAction);
         when(retrieveMessageAction.complete()).thenReturn(message);
@@ -128,6 +145,7 @@ class StatusEventListenerTest {
         DiscordUiMessage mapping = createMapping(55L);
         when(uiMsgRepository.findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L))
                 .thenReturn(Optional.of(mapping));
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById(123456L)).thenReturn(null);
 
         assertThatThrownBy(() -> listener.onAnimeItemDownloadFinish(new TorrentDownloadFinishedEvent(55L)))
@@ -142,6 +160,7 @@ class StatusEventListenerTest {
 
         when(uiMsgRepository.findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L))
                 .thenReturn(Optional.of(mapping));
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById(123456L)).thenReturn(textChannel);
         when(textChannel.retrieveMessageById(789012L)).thenReturn(retrieveMessageAction);
         when(retrieveMessageAction.complete()).thenThrow(unknownMessage);
@@ -159,6 +178,7 @@ class StatusEventListenerTest {
 
         when(uiMsgRepository.findFirstByTargetModuleAndTargetItemTypeAndTargetItemId("watchpost", "anime_rss_item", 55L))
                 .thenReturn(Optional.of(mapping));
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById(123456L)).thenReturn(textChannel);
         when(textChannel.retrieveMessageById(789012L)).thenReturn(retrieveMessageAction);
         when(retrieveMessageAction.complete()).thenThrow(serverError);

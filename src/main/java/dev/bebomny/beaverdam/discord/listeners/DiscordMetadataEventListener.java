@@ -1,6 +1,7 @@
 package dev.bebomny.beaverdam.discord.listeners;
 
 import dev.bebomny.beaverdam.analytics.AnalyticsCommandApi;
+import dev.bebomny.beaverdam.analytics.AnalyticsQueryApi;
 import lombok.RequiredArgsConstructor;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.User;
@@ -9,7 +10,6 @@ import net.dv8tion.jda.api.events.guild.update.GuildUpdateNameEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateAvatarEvent;
 import net.dv8tion.jda.api.events.user.update.UserUpdateNameEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
@@ -18,10 +18,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DiscordMetadataEventListener extends ListenerAdapter {
 
-    @Value("${analytics.discord.monitored_guilds:}")
-    private Set<Long> monitoredGuilds;
-
     private final AnalyticsCommandApi analyticsCommandApi;
+    private final AnalyticsQueryApi analyticsQueryApi;
 
     @Override
     public void onGuildUpdateName(GuildUpdateNameEvent event) {
@@ -44,6 +42,7 @@ public class DiscordMetadataEventListener extends ListenerAdapter {
     }
 
     private void publishGuildUpdateIfMonitored(Guild guild) {
+        Set<Long> monitoredGuilds = analyticsQueryApi.getMonitoredGuildIds();
         if (monitoredGuilds != null && !monitoredGuilds.isEmpty() && !monitoredGuilds.contains(guild.getIdLong())) {
             return;
         }

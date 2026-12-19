@@ -1,5 +1,7 @@
 @ApplicationModule(
-        allowedDependencies = {}
+        allowedDependencies = {
+                "common"
+        }
 )
 package dev.bebomny.beaverdam.analytics;
 

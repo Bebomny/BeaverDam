@@ -1,6 +1,8 @@
 package dev.bebomny.beaverdam.discord.services;
 
+import dev.bebomny.beaverdam.discord.JdaProvider;
 import dev.bebomny.beaverdam.discord.TargetChannel;
+import dev.bebomny.beaverdam.discord.config.DiscordProperties;
 import dev.bebomny.beaverdam.discord.entities.DiscordUiMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,17 +12,17 @@ import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Message;
 import net.dv8tion.jda.api.entities.MessageEmbed;
 import net.dv8tion.jda.api.entities.channel.concrete.TextChannel;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class DiscordMessagingService {
 
-    private final JDA jda;
+    private final JdaProvider jdaProvider;
     private final DiscordActionService discordActionService;
     private final DiscordProperties discordProperties;
 
@@ -107,7 +109,6 @@ public class DiscordMessagingService {
         return resolveChannel(channelId);
     }
 
-
     /**
      * Resolves a TextChannel based on the channelId
      *
@@ -115,24 +116,22 @@ public class DiscordMessagingService {
      * @return TextChannel instance or null when the resolution failed
      */
     private TextChannel resolveChannel(String channelId) {
-        TextChannel textChannel = jda.getTextChannelById(channelId);
+        Optional<JDA> jdaOpt = jdaProvider.getJda();
+        if (jdaOpt.isEmpty()) {
+            log.atWarn().log("Discord JDA is not initialized yet; cannot resolve text channel {}", channelId);
+            return null;
+        }
+
+        TextChannel textChannel = jdaOpt.get().getTextChannelById(channelId);
         if (textChannel == null) {
             log.atError().log("Could not resolve text channel with id {}", channelId);
         }
         return textChannel;
     }
 
-    /**
-     * Resolves a Guild based on the guildId
-     * @param guildId the id of the guild to resolve
-     * @return Guild instance or throws `IllegalArgumentException` when the resolution fails
-     */
     public Guild resolveGuild(Long guildId) {
-        Guild guild = jda.getGuildById(guildId);
-        if (guild == null) {
-//            log.atError().log("Could not resolve guild with id {}", guildId);
-//            throw new IllegalArgumentException(String.format("Could not resolve guild with id %s", guildId));
-        }
-        return guild;
+        return jdaProvider.getJda()
+                .map(jda -> jda.getGuildById(guildId))
+                .orElse(null);
     }
 }

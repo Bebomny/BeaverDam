@@ -2,6 +2,7 @@ package dev.bebomny.beaverdam.discord.services;
 
 import dev.bebomny.beaverdam.analytics.AnalyticsCommandApi;
 import dev.bebomny.beaverdam.analytics.AnalyticsQueryApi;
+import dev.bebomny.beaverdam.discord.events.DiscordReadyEvent;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.Member;
@@ -31,13 +32,14 @@ class DiscordMetadataSyncServiceTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void syncMetadataOnStartupUpsertsGuildCachedMembersAndBackfillsMissingUsers() {
+    void onDiscordReadyUpsertsGuildCachedMembersAndBackfillsMissingUsers() {
         Guild guild = mock(Guild.class);
         Member member = mock(Member.class);
         User cachedUser = mock(User.class);
         User backfilledUser = mock(User.class);
         CacheRestAction<User> retrieveAction = mock(CacheRestAction.class);
 
+        when(analyticsQueryApi.getMonitoredGuildIds()).thenReturn(Set.of(100L));
         when(jda.getGuildById(100L)).thenReturn(guild);
         when(guild.getIdLong()).thenReturn(100L);
         when(guild.getName()).thenReturn("BeaverBot_Support_Server");
@@ -61,9 +63,9 @@ class DiscordMetadataSyncServiceTest {
         }).when(retrieveAction).queue(any(Consumer.class), any(Consumer.class));
 
         DiscordMetadataSyncService syncService = new DiscordMetadataSyncService(
-                jda, analyticsQueryApi, analyticsCommandApi, Set.of(100L));
+                analyticsQueryApi, analyticsCommandApi);
 
-        syncService.syncMetadataOnStartup();
+        syncService.onDiscordReady(new DiscordReadyEvent(jda));
 
         verify(analyticsCommandApi).upsertGuildMetadata(
                 100L, "BeaverBot_Support_Server", "https://cdn.discordapp.com/icons/100/abc.png");

@@ -1,6 +1,8 @@
 package dev.bebomny.beaverdam.discord.services;
 
+import dev.bebomny.beaverdam.discord.JdaProvider;
 import dev.bebomny.beaverdam.discord.TargetChannel;
+import dev.bebomny.beaverdam.discord.config.DiscordProperties;
 import dev.bebomny.beaverdam.discord.entities.DiscordUiMessage;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.JDA;
@@ -16,9 +18,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +29,8 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class DiscordMessagingServiceTest {
 
+    @Mock
+    private JdaProvider jdaProvider;
     @Mock
     private JDA jda;
     @Mock
@@ -64,6 +68,7 @@ class DiscordMessagingServiceTest {
                 .build();
 
         when(discordActionService.hasUiMessageMapping("watchpost", "anime_rss_item", 42L)).thenReturn(false);
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById("111222333")).thenReturn(textChannel);
         when(textChannel.getIdLong()).thenReturn(111222333L);
         when(textChannel.sendMessageEmbeds(embed)).thenReturn(messageCreateAction);
@@ -95,7 +100,27 @@ class DiscordMessagingServiceTest {
 
         service.sendEmbedWithActions(TargetChannel.ANIME_INTERESTING_FEED, embed, actionRows, partialMapping);
 
-        verifyNoInteractions(jda);
+        verifyNoInteractions(jdaProvider, jda);
+        verify(discordActionService, never()).saveMappingAndPublishAnimeDisplayed(any());
+    }
+
+    @Test
+    void sendEmbedWithActionsThrowsWhenJdaNotInitializedYet() {
+        MessageEmbed embed = new EmbedBuilder().setTitle("Frieren").build();
+        List<ActionRow> actionRows = List.of(ActionRow.of(Button.primary("btn-1", "Download")));
+        DiscordUiMessage partialMapping = DiscordUiMessage.builder()
+                .targetModule("watchpost")
+                .targetItemType("anime_rss_item")
+                .targetItemId(42L)
+                .build();
+
+        when(discordActionService.hasUiMessageMapping("watchpost", "anime_rss_item", 42L)).thenReturn(false);
+        when(jdaProvider.getJda()).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.sendEmbedWithActions(
+                TargetChannel.ANIME_INTERESTING_FEED, embed, actionRows, partialMapping))
+                .isInstanceOf(IllegalStateException.class);
+
         verify(discordActionService, never()).saveMappingAndPublishAnimeDisplayed(any());
     }
 
@@ -110,6 +135,7 @@ class DiscordMessagingServiceTest {
                 .build();
 
         when(discordActionService.hasUiMessageMapping("watchpost", "anime_rss_item", 42L)).thenReturn(false);
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById("111222333")).thenReturn(null);
 
         assertThatThrownBy(() -> service.sendEmbedWithActions(
@@ -130,6 +156,7 @@ class DiscordMessagingServiceTest {
                 .build();
 
         when(discordActionService.hasUiMessageMapping("watchpost", "anime_rss_item", 42L)).thenReturn(false);
+        when(jdaProvider.getJda()).thenReturn(Optional.of(jda));
         when(jda.getTextChannelById("111222333")).thenReturn(textChannel);
         when(textChannel.sendMessageEmbeds(embed)).thenReturn(messageCreateAction);
         when(messageCreateAction.addComponents(actionRows)).thenReturn(messageCreateAction);
@@ -141,5 +168,14 @@ class DiscordMessagingServiceTest {
                 .hasMessageContaining("Discord 503");
 
         verify(discordActionService, never()).saveMappingAndPublishAnimeDisplayed(any());
+    }
+
+    @Test
+    void sendTextMessageIsNoOpWhenJdaNotInitializedYet() {
+        when(jdaProvider.getJda()).thenReturn(Optional.empty());
+
+        service.sendTextMessage(TargetChannel.CONTROL_PANEL, "hello");
+
+        verifyNoInteractions(jda);
     }
 }

@@ -1,5 +1,6 @@
 package dev.bebomny.beaverdam.discord.listeners;
 
+import dev.bebomny.beaverdam.discord.JdaProvider;
 import dev.bebomny.beaverdam.discord.entities.DiscordUiMessage;
 import dev.bebomny.beaverdam.discord.repos.DiscordUiMessageRepository;
 import dev.bebomny.beaverdam.downloader.events.TorrentDownloadFinishedEvent;
@@ -30,7 +31,7 @@ public class StatusEventListener {
     private static final String ANIME_RSS_ITEM_TYPE = "anime_rss_item";
     private static final String DOWNLOADED_AT_FIELD = "Downloaded at";
 
-    private final JDA jda;
+    private final JdaProvider jdaProvider;
     private final DiscordUiMessageRepository uiMsgRepository;
 
     @Async
@@ -46,6 +47,9 @@ public class StatusEventListener {
         }
 
         DiscordUiMessage mapping = mappingOpt.get();
+
+        JDA jda = jdaProvider.getJda()
+                .orElseThrow(() -> new IllegalStateException("JDA is not initialized yet for item id " + event.referenceId()));
 
         TextChannel channel = jda.getTextChannelById(mapping.getDiscordChannelId());
         if (channel == null) {

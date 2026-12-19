@@ -6,9 +6,9 @@ import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import net.dv8tion.jda.api.interactions.commands.Command;
+import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import org.springframework.stereotype.Component;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Component
@@ -20,7 +20,7 @@ public class DiscordAutoCompleteListener extends ListenerAdapter {
 
     @Override
     public void onCommandAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
-        List<Command.Choice> options = new ArrayList<>();
+        List<Command.Choice> options = List.of();
 
         String commandUsed = event.getName();
         for (AutoCompletable autoCompletable : autoCompletableCommands) {
@@ -28,7 +28,16 @@ public class DiscordAutoCompleteListener extends ListenerAdapter {
                 continue;
             }
 
-            options = autoCompletable.handleAutoCompleteInteraction(event);
+            try {
+                List<Command.Choice> resolved = autoCompletable.handleAutoCompleteInteraction(event);
+                options = resolved != null
+                        ? resolved.stream().limit(OptionData.MAX_CHOICES).toList()
+                        : List.of();
+            } catch (Exception e) {
+                log.atWarn().log("Autocomplete failed for command '{}': {}", commandUsed, e.getMessage());
+                options = List.of();
+            }
+            break;
         }
 
         event.replyChoices(options).queue();

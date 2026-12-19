@@ -2,31 +2,40 @@ package dev.bebomny.beaverdam.discord.commands.management;
 
 import com.jagrosh.jdautilities.command.SlashCommand;
 import com.jagrosh.jdautilities.command.SlashCommandEvent;
+import dev.bebomny.beaverdam.discord.commands.AutoCompletable;
 import dev.bebomny.beaverdam.discord.commands.ManagementCommand;
 import dev.bebomny.beaverdam.discord.services.DiscordContainerMonitorService;
+import dev.bebomny.beaverdam.dockerintegration.DockerCommandApi;
 import lombok.extern.slf4j.Slf4j;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.interactions.InteractionContextType;
+import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 @Slf4j
 @Component
-public class MonitorContainerSlshCmd extends SlashCommand implements ManagementCommand {
+public class MonitorContainerSlshCmd extends SlashCommand implements ManagementCommand, AutoCompletable {
 
     private final DiscordContainerMonitorService containerMonitorService;
+    private final DockerCommandApi dockerCommandApi;
 
-    public MonitorContainerSlshCmd(DiscordContainerMonitorService containerMonitorService) {
+    public MonitorContainerSlshCmd(
+            DiscordContainerMonitorService containerMonitorService,
+            DockerCommandApi dockerCommandApi) {
         this.name = "monitorcontainer";
         this.help = "Hooks the server output and prints it to the chat";
         this.ownerCommand = true;
         this.contexts = new InteractionContextType[]{InteractionContextType.GUILD};
 
         this.containerMonitorService = containerMonitorService;
+        this.dockerCommandApi = dockerCommandApi;
 
         this.options = List.of(
                 new OptionData(OptionType.STRING, "container", "The name of the container to monitor", true)
@@ -62,5 +71,33 @@ public class MonitorContainerSlshCmd extends SlashCommand implements ManagementC
             log.atError().log("Failed to execute /monitorcontainer command", e);
             event.getHook().sendMessage("Failed to setup monitor: " + e.getMessage()).queue();
         }
+    }
+
+    @Override
+    public List<Command.Choice> handleAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+        if (!"container".equalsIgnoreCase(event.getFocusedOption().getName())) {
+            return List.of();
+        }
+
+        String query = event.getFocusedOption().getValue().trim().toLowerCase(Locale.ROOT);
+        try {
+            return dockerCommandApi.listContainerNames(true)
+                    .stream()
+                    .filter(Objects::nonNull)
+                    .filter(name -> name.toLowerCase(Locale.ROOT).contains(query))
+                    .limit(OptionData.MAX_CHOICES)
+                    .map(name -> new Command.Choice(
+                            name.substring(0, Math.min(name.length(), Command.Choice.MAX_NAME_LENGTH)),
+                            name))
+                    .toList();
+        } catch (Exception e) {
+            log.atWarn().log("Failed to list Docker containers for /monitorcontainer autocomplete: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    @Override
+    public String getCommandName() {
+        return this.name;
     }
 }

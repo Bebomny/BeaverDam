@@ -2,10 +2,12 @@ package dev.bebomny.beaverdam.discord.commands.global;
 
 import com.jagrosh.jdautilities.command.SlashCommand;
 import com.jagrosh.jdautilities.command.SlashCommandEvent;
-import dev.bebomny.beaverdam.dockerintegration.api.DockerPublishedServer;
+import dev.bebomny.beaverdam.discord.commands.AutoCompletable;
 import dev.bebomny.beaverdam.discord.commands.GlobalCommand;
 import dev.bebomny.beaverdam.dockerintegration.DockerCommandApi;
+import dev.bebomny.beaverdam.dockerintegration.api.DockerPublishedServer;
 import lombok.extern.slf4j.Slf4j;
+import net.dv8tion.jda.api.events.interaction.command.CommandAutoCompleteInteractionEvent;
 import net.dv8tion.jda.api.interactions.InteractionContextType;
 import net.dv8tion.jda.api.interactions.commands.Command;
 import net.dv8tion.jda.api.interactions.commands.OptionMapping;
@@ -14,11 +16,12 @@ import net.dv8tion.jda.api.interactions.commands.build.OptionData;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 @Slf4j
 @Component
-public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand {
+public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand, AutoCompletable {
 
     private final DockerCommandApi dockerCommandApi;
 
@@ -30,16 +33,10 @@ public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand {
 
         this.dockerCommandApi = dockerCommandApi;
 
-        List<Command.Choice> serverChoices = dockerCommandApi.getPublishedServers(false)
-                .stream()
-                .map(DockerPublishedServer::containerName)
-                .map(s -> new Command.Choice(s, s))
-                .toList();
-
         this.options = List.of(
                 new OptionData(OptionType.STRING, "username", "Username of the player you want to add", true),
                 new OptionData(OptionType.STRING, "server", "Which minecraft server to manage | Default: Trails and Tails", false)
-                        .addChoices(serverChoices));
+                        .setAutoComplete(true));
     }
 
     @Override
@@ -50,7 +47,6 @@ public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand {
         String containerName = event.getOption("server", "mc-trails-server", OptionMapping::getAsString);
 
         try {
-
             String rawCommand = "whitelist add " + playerName;
 
             dockerCommandApi.sendCommandToContainer(containerName, rawCommand);
@@ -63,5 +59,34 @@ public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand {
             event.getHook().sendMessage("Something went wrong, please try again.").queue();
             log.atError().log("Failed to send whitelist command to '{}'", containerName, e);
         }
+    }
+
+    @Override
+    public List<Command.Choice> handleAutoCompleteInteraction(CommandAutoCompleteInteractionEvent event) {
+        if (!"server".equalsIgnoreCase(event.getFocusedOption().getName())) {
+            return List.of();
+        }
+
+        String query = event.getFocusedOption().getValue().trim().toLowerCase(Locale.ROOT);
+        try {
+            return dockerCommandApi.getPublishedServers(false)
+                    .stream()
+                    .map(DockerPublishedServer::containerName)
+                    .filter(Objects::nonNull)
+                    .filter(name -> query.isEmpty() || name.toLowerCase(Locale.ROOT).contains(query))
+                    .limit(OptionData.MAX_CHOICES)
+                    .map(name -> new Command.Choice(
+                            name.substring(0, Math.min(name.length(), Command.Choice.MAX_NAME_LENGTH)),
+                            name))
+                    .toList();
+        } catch (Exception e) {
+            log.atWarn().log("Failed to fetch Docker published servers for /whitelist autocomplete: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    @Override
+    public String getCommandName() {
+        return this.name;
     }
 }

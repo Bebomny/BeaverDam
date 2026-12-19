@@ -8,11 +8,14 @@ import dev.bebomny.beaverdam.analytics.api.DiscordVoiceTimeResult;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 public interface AnalyticsQueryApi {
     List<DiscordVoiceTimeResult> getTopVoiceTimeUsers(Long guildId, int limit, boolean useLegacyRawQuery);
 
     Map<Long, List<DiscordVoiceTimeResult>> getVoiceTimesForGuildIds(List<Long> guildIds, int limit, boolean useLegacyRawQuery);
+
+    Set<Long> getMonitoredGuildIds();
 
     List<DiscordMonitoredGuildResult> getMonitoredGuilds();
 

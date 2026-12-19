@@ -9,4 +9,5 @@ public interface DockerCommandApi {
     void registerNewContainer(String containerName, String commandStrategyId, String runAsUser, boolean autoAttach);
     void unregisterContainer(String containerName);
     List<DockerPublishedServer> getPublishedServers(boolean showAll);
+    List<String> listContainerNames(boolean showAll);
 }

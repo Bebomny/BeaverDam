@@ -102,4 +102,19 @@ public class CommandApiServiceImpl implements DockerCommandApi {
                 })
                 .toList();
     }
+
+    @Override
+    public List<String> listContainerNames(boolean showAll) {
+        List<Container> containers = dockerClient.listContainersCmd()
+                .withShowAll(showAll)
+                .exec();
+
+        return containers.stream()
+                .map(Container::getNames)
+                .filter(names -> names != null && names.length > 0 && names[0] != null)
+                .map(names -> names[0].startsWith("/") ? names[0].substring(1) : names[0])
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
+    }
 }

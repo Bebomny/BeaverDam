@@ -1,6 +1,7 @@
 package dev.bebomny.beaverdam.discord.listeners;
 
 import dev.bebomny.beaverdam.analytics.AnalyticsCommandApi;
+import dev.bebomny.beaverdam.analytics.AnalyticsQueryApi;
 import dev.bebomny.beaverdam.analytics.api.ActionTrigger;
 import dev.bebomny.beaverdam.analytics.api.VoiceEventType;
 import dev.bebomny.beaverdam.analytics.api.VoiceStateChangeCommand;
@@ -10,7 +11,6 @@ import net.dv8tion.jda.api.entities.User;
 import net.dv8tion.jda.api.entities.channel.unions.AudioChannelUnion;
 import net.dv8tion.jda.api.events.guild.voice.*;
 import net.dv8tion.jda.api.hooks.ListenerAdapter;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -20,12 +20,11 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class DiscordVoiceListener extends ListenerAdapter {
 
-    @Value("${analytics.discord.monitored_guilds:}")
-    private Set<Long> monitoredGuilds;
-
     private final AnalyticsCommandApi analyticsCommandApi;
+    private final AnalyticsQueryApi analyticsQueryApi;
 
     private boolean isNotMonitored(Guild guild) {
+        Set<Long> monitoredGuilds = analyticsQueryApi.getMonitoredGuildIds();
         return monitoredGuilds != null && !monitoredGuilds.isEmpty() && !monitoredGuilds.contains(guild.getIdLong());
     }
 

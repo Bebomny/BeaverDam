@@ -9,19 +9,14 @@ import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.interactions.InteractionContextType;
 import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.OptionData;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.awt.*;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 
 @Component
 public class GetTopVoiceForEachGuildSlshCmd extends SlashCommand implements ManagementCommand {
-
-    @Value("${analytics.discord.monitored_guilds}")
-    private Set<Long> monitoredGuilds;
 
     private final AnalyticsQueryApi analyticsQueryApi;
 
@@ -47,7 +42,7 @@ public class GetTopVoiceForEachGuildSlshCmd extends SlashCommand implements Mana
 //                .setAuthor("Monitored Guilds Leaderboard")
                 .setTitle("Monitored Guilds Leaderboard");
 
-        for (Long guildId : monitoredGuilds) {
+        for (Long guildId : analyticsQueryApi.getMonitoredGuildIds()) {
             StringBuilder sb = new StringBuilder();
             analyticsQueryApi.getTopVoiceTimeUsers(guildId, 15, useRawQuery)
                     .forEach(user ->

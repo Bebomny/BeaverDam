@@ -15,7 +15,7 @@ import java.util.Objects;
 @Component
 public class UploadTorrentSlshCmd extends SlashCommand implements ManagementCommand {
 
-    DownloaderCommandApi downloaderCommandApi;
+    private final DownloaderCommandApi downloaderCommandApi;
 
     public UploadTorrentSlshCmd(DownloaderCommandApi downloaderCommandApi) {
         this.name = "uploadtorrent";
