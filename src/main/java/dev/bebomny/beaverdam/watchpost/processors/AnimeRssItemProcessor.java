@@ -5,6 +5,7 @@ import dev.bebomny.beaverdam.watchpost.events.WatchpostNewAnimeItemEvent;
 import dev.bebomny.beaverdam.watchpost.events.WatchpostNewShowSeriesEvent;
 import dev.bebomny.beaverdam.watchpost.helpers.AnimeHelper;
 import dev.bebomny.beaverdam.watchpost.WatchpostCommandApi;
+import dev.bebomny.beaverdam.watchpost.config.WatchpostProperties;
 import dev.bebomny.beaverdam.watchpost.dto.AnimeMetadata;
 import dev.bebomny.beaverdam.watchpost.entities.AnimeRssItem;
 import dev.bebomny.beaverdam.watchpost.entities.RssFeed;
@@ -17,7 +18,6 @@ import dev.bebomny.beaverdam.watchpost.repos.ShowSeriesRepository;
 import dev.bebomny.beaverdam.watchpost.repos.VideoDetailsRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,9 +35,7 @@ public abstract class AnimeRssItemProcessor<T extends Item> implements ContentPr
     protected final WatchpostCommandApi watchpostCommandApi;
 
     private final AnimeMetadataParser<T> metadataParser;
-
-    @Value("${watchpost.showseries.default_share_ratio}")
-    private String defaultShareRatio;
+    private final WatchpostProperties watchpostProperties;
 
     @Override
     @Transactional
@@ -62,7 +60,7 @@ public abstract class AnimeRssItemProcessor<T extends Item> implements ContentPr
                                     .isInteresting(false)
                                     .isIgnored(false)
                                     .autoDownload(false)
-                                    .customShareRatio(defaultShareRatio)
+                                    .customShareRatio(watchpostProperties.showseries().defaultShareRatio())
                                     .lastSeen(LocalDateTime.now())
                                     .addedOn(LocalDateTime.now())
                                     .build());

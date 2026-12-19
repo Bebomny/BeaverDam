@@ -2,6 +2,7 @@ package dev.bebomny.beaverdam.watchpost.services;
 
 import dev.bebomny.beaverdam.downloader.events.TorrentDownloadRequestEvent;
 import dev.bebomny.beaverdam.watchpost.WatchpostCommandApi;
+import dev.bebomny.beaverdam.watchpost.config.WatchpostProperties;
 import dev.bebomny.beaverdam.watchpost.api.RssFeedSaveResult;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesParam;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesStateDetailsResult;
@@ -18,7 +19,6 @@ import dev.bebomny.beaverdam.watchpost.repos.ShowMetadataRepository;
 import dev.bebomny.beaverdam.watchpost.repos.ShowSeriesRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,9 +39,7 @@ public class WatchpostCommandServiceImpl implements WatchpostCommandApi {
     private final ShowMetadataRepository showMetadataRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final TransactionOperations transactionOperations;
-
-    @Value("${watchpost.downloader.default_tag:beaverdam}")
-    private String defaultDownloadTag = "beaverdam";
+    private final WatchpostProperties watchpostProperties;
 
     @Override
     @Transactional
@@ -177,6 +175,7 @@ public class WatchpostCommandServiceImpl implements WatchpostCommandApi {
         String safeTorrentName = String.format("%s - %s", item.getSeriesName(), item.getEpisode());
         String customShareRatio = item.getShowSeries() != null ? item.getShowSeries().getCustomShareRatio() : null;
 
+        String defaultDownloadTag = watchpostProperties.downloader().defaultTag();
         eventPublisher.publishEvent(new TorrentDownloadRequestEvent(
                 item.getId(),
                 item.getFileLink(),

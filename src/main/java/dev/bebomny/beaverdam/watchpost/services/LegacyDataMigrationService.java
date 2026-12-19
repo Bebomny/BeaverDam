@@ -1,6 +1,7 @@
 package dev.bebomny.beaverdam.watchpost.services;
 
 import dev.bebomny.beaverdam.watchpost.helpers.AnimeHelper;
+import dev.bebomny.beaverdam.common.config.LegacyDatabaseProperties;
 import dev.bebomny.beaverdam.common.helpers.FileFormatter;
 import dev.bebomny.beaverdam.watchpost.entities.AnimeRssItem;
 import dev.bebomny.beaverdam.watchpost.entities.RssFeed;
@@ -12,7 +13,6 @@ import dev.bebomny.beaverdam.watchpost.repos.ShowSeriesRepository;
 import dev.bebomny.beaverdam.watchpost.repos.VideoDetailsRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -33,15 +33,7 @@ public class LegacyDataMigrationService {
     private final ShowSeriesRepository showSeriesRepository;
     private final VideoDetailsRepository videoDetailsRepository;
     private final RssFeedRepository rssFeedRepository;
-
-    @Value("${legacy.db.url}")
-    private String legacyDbUrl;
-
-    @Value("${legacy.db.username}")
-    private String legacyDbUser;
-
-    @Value("${legacy.db.password}")
-    private String legacyDbPass;
+    private final LegacyDatabaseProperties legacyDatabaseProperties;
 
     private JdbcTemplate legacyJdbcTemplate;
 
@@ -59,13 +51,13 @@ public class LegacyDataMigrationService {
             return;
         }
 
-        log.atInfo().log("Connecting to legacy db at {}", legacyDbUrl);
+        log.atInfo().log("Connecting to legacy db at {}", legacyDatabaseProperties.url());
 
         DriverManagerDataSource legacyDataSource = new DriverManagerDataSource();
         legacyDataSource.setDriverClassName("org.postgresql.Driver");
-        legacyDataSource.setUrl(legacyDbUrl);
-        legacyDataSource.setUsername(legacyDbUser);
-        legacyDataSource.setPassword(legacyDbPass);
+        legacyDataSource.setUrl(legacyDatabaseProperties.url());
+        legacyDataSource.setUsername(legacyDatabaseProperties.username());
+        legacyDataSource.setPassword(legacyDatabaseProperties.password());
 
         legacyJdbcTemplate = new JdbcTemplate(legacyDataSource);
 

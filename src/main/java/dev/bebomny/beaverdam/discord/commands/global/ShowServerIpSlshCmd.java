@@ -2,6 +2,7 @@ package dev.bebomny.beaverdam.discord.commands.global;
 
 import com.jagrosh.jdautilities.command.SlashCommand;
 import com.jagrosh.jdautilities.command.SlashCommandEvent;
+import dev.bebomny.beaverdam.discord.config.DiscordProperties;
 import dev.bebomny.beaverdam.dockerintegration.api.DockerPublishedServer;
 import dev.bebomny.beaverdam.discord.helpers.FormatHelper;
 import dev.bebomny.beaverdam.discord.commands.GlobalCommand;
@@ -9,7 +10,6 @@ import dev.bebomny.beaverdam.dockerintegration.DockerCommandApi;
 import lombok.extern.slf4j.Slf4j;
 import net.dv8tion.jda.api.EmbedBuilder;
 import net.dv8tion.jda.api.interactions.InteractionContextType;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.awt.*;
@@ -19,17 +19,16 @@ import java.util.List;
 @Component
 public class ShowServerIpSlshCmd extends SlashCommand implements GlobalCommand {
 
-    @Value("${discord.docker_servers.fallback_server_address}")
-    private String fallbackServerAddress;
-
     private final DockerCommandApi dockerCommandApi;
+    private final DiscordProperties discordProperties;
 
-    public ShowServerIpSlshCmd(DockerCommandApi dockerCommandApi) {
+    public ShowServerIpSlshCmd(DockerCommandApi dockerCommandApi, DiscordProperties discordProperties) {
         this.name = "showserverip";
         this.help = "Shows the currently available server IP address";
         this.contexts = new InteractionContextType[]{InteractionContextType.GUILD, InteractionContextType.BOT_DM};
         this.cooldown = 5;
         this.dockerCommandApi = dockerCommandApi;
+        this.discordProperties = discordProperties;
     }
 
     @Override
@@ -63,7 +62,8 @@ public class ShowServerIpSlshCmd extends SlashCommand implements GlobalCommand {
 
             event.getHook().sendMessageEmbeds(embedBuilder.build()).queue();
         } catch (Exception e) {
-            event.getHook().sendMessage("Failed to retrieve up to date addresses. Try this one for now `" + fallbackServerAddress + "`").queue();
+            event.getHook().sendMessage("Failed to retrieve up to date addresses. Try this one for now `"
+                    + discordProperties.dockerServers().fallbackServerAddress() + "`").queue();
             log.atError().log("Failed to query Docker daemon for server addresses: ", e);
         }
     }

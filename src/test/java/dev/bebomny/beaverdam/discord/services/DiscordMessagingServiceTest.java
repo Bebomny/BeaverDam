@@ -42,11 +42,15 @@ class DiscordMessagingServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DiscordMessagingService(jda, discordActionService);
-        ReflectionTestUtils.setField(service, "interestingAnimeChannelId", "111222333");
-        ReflectionTestUtils.setField(service, "silentAnimeChannelId", "444555666");
-        ReflectionTestUtils.setField(service, "controlPanelChannelId", "777888999");
-        ReflectionTestUtils.setField(service, "debugChannelId", "101010101");
+        DiscordProperties properties = new DiscordProperties(
+                new DiscordProperties.Bot("test-token", "owner-1", "guild-1"),
+                new DiscordProperties.Alert(
+                        new DiscordProperties.Alert.Anime("777888999", "111222333", "444555666"),
+                        "101010101"
+                ),
+                new DiscordProperties.DockerServers("fallback.example.com")
+        );
+        service = new DiscordMessagingService(jdaProvider, discordActionService, properties);
     }
 
     @Test

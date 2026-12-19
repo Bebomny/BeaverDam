@@ -1,6 +1,7 @@
 package dev.bebomny.beaverdam.analytics.services;
 
 import dev.bebomny.beaverdam.analytics.AnalyticsQueryApi;
+import dev.bebomny.beaverdam.analytics.config.AnalyticsDiscordProperties;
 import dev.bebomny.beaverdam.analytics.entities.DiscordGuild;
 import dev.bebomny.beaverdam.analytics.entities.DiscordUser;
 import dev.bebomny.beaverdam.analytics.entities.DiscordVoiceState;
@@ -16,7 +17,6 @@ import dev.bebomny.beaverdam.analytics.api.DiscordVoiceChatDataResult;
 import dev.bebomny.beaverdam.analytics.api.DiscordVoiceTimeResult;
 import dev.bebomny.beaverdam.analytics.api.VoiceEventType;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,12 +43,19 @@ public class AnalyticsQueryApiServiceImpl implements AnalyticsQueryApi {
             DiscordVoiceSessionRepository sessionRepository,
             DiscordGuildRepository guildRepository,
             DiscordUserRepository userRepository,
-            @Value("${analytics.discord.monitored_guilds:}") Set<Long> monitoredGuilds) {
+            AnalyticsDiscordProperties analyticsDiscordProperties) {
         this.stateRepository = stateRepository;
         this.sessionRepository = sessionRepository;
         this.guildRepository = guildRepository;
         this.userRepository = userRepository;
-        this.monitoredGuilds = monitoredGuilds != null ? monitoredGuilds : Set.of();
+        this.monitoredGuilds = analyticsDiscordProperties != null
+                ? analyticsDiscordProperties.monitoredGuilds()
+                : Set.of();
+    }
+
+    @Override
+    public Set<Long> getMonitoredGuildIds() {
+        return monitoredGuilds;
     }
 
     @Override

@@ -22,19 +22,7 @@ public class DiscordMessagingService {
 
     private final JDA jda;
     private final DiscordActionService discordActionService;
-
-    @Value("${discord.alert.anime.control_panel_channel}")
-    private String controlPanelChannelId;
-
-    @Value("${discord.alert.anime.interesting_anime_channel}")
-    private String interestingAnimeChannelId;
-
-    @Value("${discord.alert.anime.silent_channel}")
-    private String silentAnimeChannelId;
-
-    @Value("${discord.alert.log_channel}")
-    private String debugChannelId;
-
+    private final DiscordProperties discordProperties;
 
     /**
      * Sends an embed with components(buttons, menus) to the targetChannel.
@@ -108,11 +96,12 @@ public class DiscordMessagingService {
      * @return TextChannel instance or null when the resolution failed
      */
     private TextChannel resolveChannel(TargetChannel targetChannel) {
+        DiscordProperties.Alert alert = discordProperties.alert();
         String channelId = switch (targetChannel) {
-            case CONTROL_PANEL -> controlPanelChannelId;
-            case ANIME_INTERESTING_FEED -> interestingAnimeChannelId;
-            case ANIME_SILENT_FEED -> silentAnimeChannelId;
-            case DEBUG_LOG -> debugChannelId;
+            case CONTROL_PANEL -> alert.anime().controlPanelChannel();
+            case ANIME_INTERESTING_FEED -> alert.anime().interestingAnimeChannel();
+            case ANIME_SILENT_FEED -> alert.anime().silentChannel();
+            case DEBUG_LOG -> alert.logChannel();
         };
 
         return resolveChannel(channelId);

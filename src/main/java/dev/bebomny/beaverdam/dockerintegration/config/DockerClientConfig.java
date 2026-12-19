@@ -6,22 +6,21 @@ import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import com.github.dockerjava.transport.DockerHttpClient;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Duration;
 
 @Configuration
+@EnableConfigurationProperties(DockerIntegrationProperties.class)
 @Slf4j
 public class DockerClientConfig {
 
-    @Value("${docker_integration.host:unix:///var/run/docker.sock}")
-    private String dockerHost;
-
-    @Bean
-    public DockerClient dockerClient() {
-        log.atInfo().log("Initializing Docker Client connected to: {}...",  dockerHost);
+    @Bean(destroyMethod = "close")
+    public DockerClient dockerClient(DockerIntegrationProperties properties) {
+        String dockerHost = properties.host();
+        log.atInfo().log("Configuring Docker Client for host: {}", dockerHost);
 
         com.github.dockerjava.core.DockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
                 .withDockerHost(dockerHost)
@@ -35,16 +34,6 @@ public class DockerClientConfig {
                 .responseTimeout(Duration.ofSeconds(45))
                 .build();
 
-        DockerClient dockerClient = DockerClientImpl.getInstance(config, httpClient);
-
-        //Try to ping it if we created it successfully
-        try {
-            dockerClient.pingCmd().exec();
-            log.atInfo().log("Docker Daemon Ping Complete.");
-        } catch (Exception e) {
-            log.atError().log("Failed to ping the Docker Daemon at {}. Is Docker running?", dockerHost, e);
-        }
-
-        return dockerClient;
+        return DockerClientImpl.getInstance(config, httpClient);
     }
 }

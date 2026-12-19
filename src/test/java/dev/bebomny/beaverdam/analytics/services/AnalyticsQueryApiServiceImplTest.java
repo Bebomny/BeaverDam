@@ -1,5 +1,6 @@
 package dev.bebomny.beaverdam.analytics.services;
 
+import dev.bebomny.beaverdam.analytics.config.AnalyticsDiscordProperties;
 import dev.bebomny.beaverdam.analytics.entities.DiscordGuild;
 import dev.bebomny.beaverdam.analytics.entities.DiscordUser;
 import dev.bebomny.beaverdam.analytics.entities.DiscordVoiceState;
@@ -54,8 +55,13 @@ class AnalyticsQueryApiServiceImplTest {
                 sessionRepository,
                 guildRepository,
                 userRepository,
-                monitoredGuilds
+                new AnalyticsDiscordProperties(monitoredGuilds)
         );
+    }
+
+    @Test
+    void getMonitoredGuildIdsReturnsConfiguredGuilds() {
+        assertThat(service.getMonitoredGuildIds()).containsExactly(100L, 200L);
     }
 
     @Test

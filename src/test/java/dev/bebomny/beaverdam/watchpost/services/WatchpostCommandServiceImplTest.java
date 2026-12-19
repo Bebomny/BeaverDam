@@ -4,6 +4,7 @@ import dev.bebomny.beaverdam.downloader.events.TorrentDownloadRequestEvent;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesParam;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesStateDetailsResult;
 import dev.bebomny.beaverdam.watchpost.api.ShowSeriesUpdateRequest;
+import dev.bebomny.beaverdam.watchpost.config.WatchpostProperties;
 import dev.bebomny.beaverdam.watchpost.dto.AniListDto;
 import dev.bebomny.beaverdam.watchpost.entities.AnimeRssItem;
 import dev.bebomny.beaverdam.watchpost.entities.ShowMetadata;
@@ -69,7 +70,11 @@ class WatchpostCommandServiceImplTest {
                 aniListApiService,
                 showMetadataRepository,
                 eventPublisher,
-                transactionOperations
+                transactionOperations,
+                new WatchpostProperties(
+                        new WatchpostProperties.ShowSeries(1800000L, "2.0"),
+                        new WatchpostProperties.Downloader("beaverdam")
+                )
         );
     }
 
