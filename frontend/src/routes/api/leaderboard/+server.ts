@@ -1,30 +1,34 @@
-import {error, json, type RequestHandler} from "@sveltejs/kit";
-import type {DiscordGuildVoiceChatDataResult} from "$lib/types";
-
-const IS_DOCKER = process.env.NODE_ENV === "production";
-const BACKEND_URL = IS_DOCKER ? "http://beaverdam:8080" : "http://localhost:8080";
+import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
+import type { DiscordGuildVoiceChatDataResult } from '$lib/types';
+import { backendFetch, throwBackendError } from '$lib/server/backend';
 
 export const GET: RequestHandler = async ({ url, fetch }) => {
-    const guildId = url.searchParams.get("guildId")
-    const sort = url.searchParams.get("sort") || "total";
-    const limit = url.searchParams.get("limit") || "50";
+	const guildId = url.searchParams.get('guildId');
+	const sort = url.searchParams.get('sort') || 'total';
+	const limit = url.searchParams.get('limit') || '50';
 
-    if (!guildId) {
-        throw error(400, "guildId is required")
-    }
+	if (!guildId) {
+		throw error(400, 'guildId is required');
+	}
 
-    try {
-        const response = await fetch(`${BACKEND_URL}/api/analytics/voicedata/${guildId}?sort=${sort}&limit=${limit}`)
+	try {
+		const response = await backendFetch(
+			`/api/analytics/voicedata/${guildId}?sort=${encodeURIComponent(sort)}&limit=${encodeURIComponent(limit)}`,
+			{ fetch }
+		);
 
-        if (!response.ok) {
-            throw error(response.status, "Backend failed to return voicechatdata data");
-        }
+		if (!response.ok) {
+			await throwBackendError(response, 'Backend failed to return voicechatdata data');
+		}
 
-        const data: DiscordGuildVoiceChatDataResult = await response.json();
+		const data: DiscordGuildVoiceChatDataResult = await response.json();
 
-        return json(data)
-    } catch (err) {
-        console.error("BFF fetch error", err);
-        throw error(500, "Internal Server Error connecting to backend");
-    }
-}
+		return json(data);
+	} catch (err) {
+		if (isHttpError(err)) {
+			throw err;
+		}
+		console.error('BFF fetch error', err);
+		throw error(500, 'Internal Server Error connecting to backend');
+	}
+};

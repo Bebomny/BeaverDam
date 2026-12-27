@@ -1,37 +1,37 @@
-import {error, json, type RequestHandler} from "@sveltejs/kit";
-
-const IS_DOCKER = process.env.NODE_ENV === 'production';
-const BACKEND_URL = IS_DOCKER ? 'http://beaverdam:8080' : 'http://localhost:8080';
+import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
+import { backendFetch, throwBackendError } from '$lib/server/backend';
 
 export const POST: RequestHandler = async ({ request, locals, fetch }) => {
-    if (!locals.isAdmin) {
-        throw error(403)
-    }
+	if (!locals.isAdmin || !locals.userEmail) {
+		throw error(403, 'Forbidden');
+	}
 
-    const {seriesId } = await request.json();
+	const { seriesId } = await request.json();
 
-    if(!seriesId) {
-        throw error(400, 'Missing seriesId')
-    }
+	if (!seriesId) {
+		throw error(400, 'Missing seriesId');
+	}
 
-    try {
-        const userEmail = locals.userEmail || 'unknown@mail'
+	try {
+		const response = await backendFetch(`/api/watchpost/series/${seriesId}/metadata/remove`, {
+			method: 'POST',
+			userEmail: locals.userEmail,
+			headers: {
+				'Content-Type': 'application/json'
+			},
+			fetch
+		});
 
-        const response = await fetch(`${BACKEND_URL}/api/watchpost/series/${seriesId}/metadata/remove`, {
-            method: 'POST',
-            headers: {
-                'X-User-Email': userEmail,
-                'Content-Type': 'application/json'
-            }
-        });
+		if (!response.ok) {
+			await throwBackendError(response, 'Backend failed to remove series metadata');
+		}
 
-        if (!response.ok) {
-            throw error(response.status, 'Backend failed to remove series metadata');
-        }
-
-        return json({success: true});
-    } catch (err) {
-        console.error("BFF error on metadata removal:", err);
-        throw error(500, 'Internal Server Error connecting to backend');
-    }
+		return json({ success: true });
+	} catch (err) {
+		if (isHttpError(err)) {
+			throw err;
+		}
+		console.error('BFF error on metadata removal:', err);
+		throw error(500, 'Internal Server Error connecting to backend');
+	}
 };

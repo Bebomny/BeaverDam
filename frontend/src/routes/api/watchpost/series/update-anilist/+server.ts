@@ -1,37 +1,40 @@
-import {error, json, type RequestHandler} from "@sveltejs/kit";
+import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
+import { backendFetch, throwBackendError } from '$lib/server/backend';
 
-const IS_DOCKER = process.env.NODE_ENV === 'production';
-const BACKEND_URL = IS_DOCKER ? 'http://beaverdam:8080' : 'http://localhost:8080';
+export const POST: RequestHandler = async ({ request, locals, fetch }) => {
+	if (!locals.isAdmin || !locals.userEmail) {
+		throw error(403, 'Forbidden');
+	}
 
-export const POST: RequestHandler = async ({request, locals, fetch}) => {
-    if (!locals.isAdmin) {
-        throw error(403)
-    }
+	const { seriesId, anilistId } = await request.json();
 
-    const {seriesId, anilistId} = await request.json();
+	if (!seriesId || !anilistId) {
+		throw error(400, 'Missing seriesId or anilistId');
+	}
 
-    if (!seriesId || !anilistId) {
-        throw error(400, 'Missing seriesId or anilistId')
-    }
+	try {
+		const response = await backendFetch(
+			`/api/watchpost/series/${seriesId}/metadata/anilist/${anilistId}`,
+			{
+				method: 'POST',
+				userEmail: locals.userEmail,
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				fetch
+			}
+		);
 
-    try {
-        const userEmail = locals.userEmail || 'unknown@mail'
+		if (!response.ok) {
+			await throwBackendError(response, 'Backend failed to assign anilist ID');
+		}
 
-        const response = await fetch(`${BACKEND_URL}/api/watchpost/series/${seriesId}/metadata/anilist/${anilistId}`, {
-            method: 'POST',
-            headers: {
-                'X-User-Email': userEmail,
-                'Content-Type': 'application/json'
-            }
-        });
-
-        if (!response.ok) {
-            throw error(response.status, 'Backend failed to assign anilist ID');
-        }
-
-        return json({success: true});
-    } catch (err) {
-        console.error("BFF fetch error on manual assignment:", err);
-        throw error(500, 'Internal Server Error connecting to backend');
-    }
+		return json({ success: true });
+	} catch (err) {
+		if (isHttpError(err)) {
+			throw err;
+		}
+		console.error('BFF fetch error on manual assignment:', err);
+		throw error(500, 'Internal Server Error connecting to backend');
+	}
 };

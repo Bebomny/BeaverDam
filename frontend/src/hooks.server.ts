@@ -1,19 +1,22 @@
-import type {Handle} from "@sveltejs/kit";
-import { WEB_ADMIN_EMAIL } from '$env/static/private';
+import type { Handle } from '@sveltejs/kit';
 import { dev } from '$app/environment';
+import {
+	checkIsAdminEmail,
+	getConfiguredAdminEmails,
+	verifyCloudflareAccessJwt
+} from '$lib/server/auth';
 
-const ADMIN_EMAIL: string = WEB_ADMIN_EMAIL || '';
+export const handle: Handle = async ({ event, resolve }) => {
+	if (dev) {
+		const [defaultAdminEmail] = getConfiguredAdminEmails();
+		event.locals.userEmail = defaultAdminEmail ?? null;
+		event.locals.isAdmin = defaultAdminEmail !== undefined;
+		return resolve(event);
+	}
 
-export const handle: Handle = async ({event, resolve}) => {
-    const cfEmail = event.request.headers.get('cf-access-authenticated-user-email');
+	const verifiedEmail = await verifyCloudflareAccessJwt(event.request);
+	event.locals.userEmail = verifiedEmail;
+	event.locals.isAdmin = checkIsAdminEmail(verifiedEmail);
 
-    event.locals.userEmail = cfEmail;
-    event.locals.isAdmin = cfEmail !== null && ADMIN_EMAIL.includes(cfEmail);
-
-    if (dev) { //process.env.NODE_ENV !== 'production'
-        event.locals.isAdmin = true;
-        event.locals.userEmail = ADMIN_EMAIL;
-    }
-
-    return resolve(event);
+	return resolve(event);
 };

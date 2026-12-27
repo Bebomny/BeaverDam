@@ -1,38 +1,41 @@
-import {error, json, type RequestHandler} from "@sveltejs/kit";
+import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
+import { backendFetch, throwBackendError } from '$lib/server/backend';
 
-const IS_DOCKER = process.env.NODE_ENV === 'production';
-const BACKEND_URL = IS_DOCKER ? 'http://beaverdam:8080' : 'http://localhost:8080';
+export const GET: RequestHandler = async ({ url, locals, fetch }) => {
+	if (!locals.isAdmin || !locals.userEmail) {
+		throw error(403, 'Forbidden');
+	}
 
-export const GET: RequestHandler = async ({url, locals, fetch}) => {
-    if (!locals.isAdmin) {
-        throw error(403);
-    }
+	const searchQuery = url.searchParams.get('query') || '';
 
-    const searchQuery = url.searchParams.get("query") || "";
+	if (!searchQuery || searchQuery.trim().length < 2) {
+		return json([]);
+	}
 
-    if (!searchQuery || searchQuery.trim().length < 2) {
-        return json([]);
-    }
+	try {
+		const response = await backendFetch(
+			`/api/watchpost/series/search?query=${encodeURIComponent(searchQuery.trim())}`,
+			{
+				method: 'GET',
+				userEmail: locals.userEmail,
+				headers: {
+					'Content-Type': 'application/json'
+				},
+				fetch
+			}
+		);
 
-    const userEmail = locals.userEmail || 'unknown@mail';
+		if (!response.ok) {
+			await throwBackendError(response, 'Backend search failed');
+		}
 
-    try {
-        const response = await fetch(`${BACKEND_URL}/api/watchpost/series/search?query=${encodeURIComponent(searchQuery.trim())}`, {
-            method: 'GET',
-            headers: {
-                'X-User-Email': userEmail,
-                'Content-Type': 'application/json'
-            }
-        });
-
-        if (!response.ok) {
-            throw error(response.status, "Backend search failed");
-        }
-
-        const results = await response.json();
-        return  json(results);
-    } catch (err) {
-        console.error("BFF search proxy error: ", err);
-        throw error(500, "Internal Server Error during search");
-    }
+		const results = await response.json();
+		return json(results);
+	} catch (err) {
+		if (isHttpError(err)) {
+			throw err;
+		}
+		console.error('BFF search proxy error: ', err);
+		throw error(500, 'Internal Server Error during search');
+	}
 };

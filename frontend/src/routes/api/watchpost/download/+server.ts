@@ -1,38 +1,37 @@
-import {error, json} from "@sveltejs/kit";
-import type {RequestHandler} from "../../../../../.svelte-kit/types/src/routes/api/leaderboard/$types";
-
-const IS_DOCKER = process.env.NODE_ENV === 'production';
-const BACKEND_URL = IS_DOCKER ? 'http://beaverdam:8080' : 'http://localhost:8080';
+import { error, isHttpError, json, type RequestHandler } from '@sveltejs/kit';
+import { backendFetch, throwBackendError } from '$lib/server/backend';
 
 export const POST: RequestHandler = async ({ request, locals, fetch }) => {
-    if (!locals.isAdmin) {
-        throw error(403)
-    }
+	if (!locals.isAdmin || !locals.userEmail) {
+		throw error(403, 'Forbidden');
+	}
 
-    const { animeItemId } = await request.json();
+	const { animeItemId } = await request.json();
 
-    if(!animeItemId) {
-        throw error(400, 'Missing item id')
-    }
+	if (!animeItemId) {
+		throw error(400, 'Missing item id');
+	}
 
-    try {
-        const userEmail = locals.userEmail || 'unknown@mail'
+	try {
+		const response = await backendFetch(`/api/watchpost/download/${animeItemId}`, {
+			method: 'POST',
+			userEmail: locals.userEmail,
+			headers: {
+				'Content-Type': 'application/json'
+			},
+			fetch
+		});
 
-        const response = await fetch(`${BACKEND_URL}/api/watchpost/download/${animeItemId}`, {
-            method: 'POST',
-            headers: {
-                'X-User-Email': userEmail,
-                'Content-Type': 'application/json'
-            }
-        });
+		if (!response.ok) {
+			await throwBackendError(response, 'Backend failed to download anime item');
+		}
 
-        if (!response.ok) {
-            throw error(response.status, 'Backend failed to download anime item');
-        }
-
-        return json({success: true});
-    } catch (err) {
-        console.error("BFF error on download request:", err);
-        throw error(500, 'Internal Server Error connecting to backend');
-    }
+		return json({ success: true });
+	} catch (err) {
+		if (isHttpError(err)) {
+			throw err;
+		}
+		console.error('BFF error on download request:', err);
+		throw error(500, 'Internal Server Error connecting to backend');
+	}
 };

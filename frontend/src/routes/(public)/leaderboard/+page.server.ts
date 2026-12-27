@@ -1,25 +1,22 @@
 import type { PageServerLoad } from './$types';
-import {error} from "@sveltejs/kit";
-import type {MonitoredGuildResult} from "$lib/types";
-
-const IS_DOCKER = process.env.NODE_ENV === "production";
-const BACKEND_URL = IS_DOCKER ? "http://beaverdam:8080" : "http://localhost:8080";
+import type { MonitoredGuildResult } from '$lib/types';
+import { backendFetch, throwBackendError } from '$lib/server/backend';
 
 export const load: PageServerLoad = async ({ fetch }) => {
-    try {
-        const response = await fetch(`${BACKEND_URL}/api/analytics/monitoredguilds`);
+	try {
+		const response = await backendFetch('/api/analytics/monitoredguilds', { fetch });
 
-        if (!response.ok) {
-            throw error(response.status, 'Failed to fetch guilds');
-        }
+		if (!response.ok) {
+			await throwBackendError(response, 'Failed to fetch guilds');
+		}
 
-        const monitoredGuilds: MonitoredGuildResult[] = await response.json();
+		const monitoredGuilds: MonitoredGuildResult[] = await response.json();
 
-        return {
-            monitoredGuilds
-        };
-    } catch (err) {
-        console.error(err);
-        return { monitoredGuilds: [] };
-    }
-}
+		return {
+			monitoredGuilds
+		};
+	} catch (err) {
+		console.error(err);
+		return { monitoredGuilds: [] };
+	}
+};
