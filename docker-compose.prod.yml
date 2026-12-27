@@ -18,7 +18,7 @@ services:
       TZ: "Europe/Warsaw"
 #      SPRING_PROFILES_ACTIVE: "prod"
     ports:
-      - "${HOST_MACHINE}:8081:8080"
+      - "127.0.0.1:8081:8080"
 #    networks:
 #      - default
 #      - vpn-connection
@@ -31,8 +31,6 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    ports:
-      - "${HOST_MACHINE}:3000:3000"
     environment:
       BACKEND_URL: "http://beaverdam:8080"
       TZ: "Europe/Warsaw"
@@ -52,7 +50,7 @@ services:
     volumes:
       - ./beaverdam-data/postgres-db:/var/lib/postgresql
     ports:
-      - "${HOST_MACHINE}:5434:5432"
+      - "127.0.0.1:5434:5432"
 
   beaverdam-cloudflared:
     image: 'cloudflare/cloudflared:latest'
