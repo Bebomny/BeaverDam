@@ -14,11 +14,15 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class CommandApiServiceImpl implements DockerCommandApi {
+
+    private static final Pattern MINECRAFT_USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{3,16}$");
+    private static final String MINECRAFT_CONSOLE_STRATEGY_ID = "MS_SEND_TO_CONSOLE";
 
     private final DockerCommandService commandService;
     private final DockerLogMonitorService logMonitorService;
@@ -34,6 +38,41 @@ public class CommandApiServiceImpl implements DockerCommandApi {
                 containerName,
                 config.getCommandStrategyId(),
                 command,
+                config.getRunAsUser()
+        );
+    }
+
+    @Override
+    public void whitelistMinecraftPlayer(String containerName, String playerName) {
+        if (playerName == null || !MINECRAFT_USERNAME_PATTERN.matcher(playerName).matches()) {
+            throw new IllegalArgumentException(
+                    "Invalid Minecraft username. Usernames must be 3-16 characters (letters, numbers, underscores).");
+        }
+
+        if (containerName == null || containerName.isBlank()) {
+            throw new IllegalArgumentException("Target Minecraft server name is required.");
+        }
+
+        String trimmedContainer = containerName.trim();
+        boolean isPublishedServer = getPublishedServers(false).stream()
+                .anyMatch(server -> trimmedContainer.equals(server.containerName()));
+        if (!isPublishedServer) {
+            throw new IllegalArgumentException("Server '" + trimmedContainer + "' is not a published game server.");
+        }
+
+        DockerContainerConfig config = configRepository.findById(trimmedContainer)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Server '" + trimmedContainer + "' is not configured for commands."));
+
+        if (!MINECRAFT_CONSOLE_STRATEGY_ID.equals(config.getCommandStrategyId())) {
+            throw new IllegalArgumentException(
+                    "Server '" + trimmedContainer + "' does not support Minecraft whitelisting.");
+        }
+
+        commandService.executeCommand(
+                trimmedContainer,
+                config.getCommandStrategyId(),
+                "whitelist add " + playerName,
                 config.getRunAsUser()
         );
     }

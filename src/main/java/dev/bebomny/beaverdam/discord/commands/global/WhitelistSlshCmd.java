@@ -18,10 +18,13 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Component
 public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand, AutoCompletable {
+
+    private static final Pattern MINECRAFT_USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]{3,16}$");
 
     private final DockerCommandApi dockerCommandApi;
 
@@ -43,18 +46,23 @@ public class WhitelistSlshCmd extends SlashCommand implements GlobalCommand, Aut
     protected void execute(SlashCommandEvent event) {
         event.deferReply().queue();
 
-        String playerName = Objects.requireNonNull(event.getOption("username")).getAsString();
-        String containerName = event.getOption("server", "mc-trails-server", OptionMapping::getAsString);
+        String playerName = Objects.requireNonNull(event.getOption("username")).getAsString().trim();
+        String containerName = event.getOption("server", "mc-trails-server", OptionMapping::getAsString).trim();
+
+        if (!MINECRAFT_USERNAME_PATTERN.matcher(playerName).matches()) {
+            event.getHook().sendMessage(
+                    "Invalid Minecraft username. Usernames must be 3-16 characters and contain only letters, numbers, and underscores."
+            ).queue();
+            return;
+        }
 
         try {
-            String rawCommand = "whitelist add " + playerName;
-
-            dockerCommandApi.sendCommandToContainer(containerName, rawCommand);
+            dockerCommandApi.whitelistMinecraftPlayer(containerName, playerName);
 
             event.getHook().sendMessage("User '" + playerName + "' added to the whitelist on '" + containerName + "'").queue();
         } catch (IllegalArgumentException e) {
-            event.getHook().sendMessage("Something went wrong, please try again.").queue();
-            log.atError().log("Failed to send whitelist command to '{}', is the container monitored?", containerName, e);
+            event.getHook().sendMessage(e.getMessage()).queue();
+            log.atWarn().log("Rejected whitelist request for container '{}': {}", containerName, e.getMessage());
         } catch (Exception e) {
             event.getHook().sendMessage("Something went wrong, please try again.").queue();
             log.atError().log("Failed to send whitelist command to '{}'", containerName, e);
