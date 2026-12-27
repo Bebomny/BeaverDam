@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
-import java.util.NoSuchElementException;
 
 @RestController
 @RequestMapping("/api/watchpost")
@@ -90,14 +89,8 @@ public class WatchpostController {
     public ResponseEntity<Void> updateSeries(
             @PathVariable Long seriesId,
             @RequestBody ShowSeriesUpdateRequest request) {
-        try {
-            watchpostCommandApi.updateShowSeriesState(seriesId, request);
-            return ResponseEntity.ok().build();
-        } catch (NoSuchElementException e) {
-            return ResponseEntity.notFound().build();
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().build();
-        }
+        watchpostCommandApi.updateShowSeriesState(seriesId, request);
+        return ResponseEntity.ok().build();
     }
 
     @AdminOnly

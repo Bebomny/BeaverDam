@@ -80,7 +80,7 @@ public class WatchpostCommandServiceImpl implements WatchpostCommandApi {
     @Transactional
     public ShowSeriesStateDetailsResult updateShowSeriesParam(Long targetItemId, ShowSeriesParam param, Boolean newValue) {
         ShowSeries series = showSeriesRepository.findById(targetItemId)
-                .orElseThrow(() -> new IllegalArgumentException("Series id: " + targetItemId + "not found"));
+                .orElseThrow(() -> new NoSuchElementException("Series id: " + targetItemId + " not found"));
 
         switch (param) {
             case INTERESTING -> series.markInteresting(newValue);
@@ -108,15 +108,15 @@ public class WatchpostCommandServiceImpl implements WatchpostCommandApi {
     @Override
     public void manuallyAssignAniListIdAndFetchMetadata(Long showSeriesId, Long aniListId) {
         if (!showSeriesRepository.existsById(showSeriesId)) {
-            throw new IllegalArgumentException("Series id: " + showSeriesId + " not found");
+            throw new NoSuchElementException("Series id: " + showSeriesId + " not found");
         }
 
         AniListDto.Media media = aniListApiService.fetchAnimeMetadataById(showSeriesId, aniListId)
-                .orElseThrow(() -> new IllegalArgumentException("AniListId: " + aniListId + " not found"));
+                .orElseThrow(() -> new NoSuchElementException("AniListId: " + aniListId + " not found"));
 
         transactionOperations.executeWithoutResult(status -> {
             ShowSeries series = showSeriesRepository.findById(showSeriesId)
-                    .orElseThrow(() -> new IllegalArgumentException("Series id: " + showSeriesId + " not found"));
+                    .orElseThrow(() -> new NoSuchElementException("Series id: " + showSeriesId + " not found"));
 
             ShowMetadata metadata = showMetadataRepository.findByShowSeriesId(showSeriesId)
                     .orElseGet(() -> ShowMetadata.builder().showSeries(series).build());

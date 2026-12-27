@@ -1,8 +1,8 @@
 package dev.bebomny.beaverdam.web.controllers;
 
-import dev.bebomny.beaverdam.watchpost.api.ShowSeriesUpdateRequest;
 import dev.bebomny.beaverdam.watchpost.WatchpostCommandApi;
 import dev.bebomny.beaverdam.watchpost.WatchpostQueryApi;
+import dev.bebomny.beaverdam.watchpost.api.ShowSeriesUpdateRequest;
 import dev.bebomny.beaverdam.web.services.SseNotificationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import java.util.NoSuchElementException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -54,24 +55,24 @@ class WatchpostControllerTest {
     }
 
     @Test
-    void updateSeriesReturnsBadRequestOnInvariantViolation() {
+    void updateSeriesPropagatesIllegalArgumentExceptionToGlobalExceptionHandler() {
         ShowSeriesUpdateRequest request = new ShowSeriesUpdateRequest(true, true, false, null);
         doThrow(new IllegalArgumentException("Series cannot be both ignored and interesting"))
                 .when(watchpostCommandApi).updateShowSeriesState(10L, request);
 
-        ResponseEntity<Void> response = controller.updateSeries(10L, request);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThatThrownBy(() -> controller.updateSeries(10L, request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("ignored and interesting");
     }
 
     @Test
-    void updateSeriesReturnsNotFoundWhenSeriesMissing() {
+    void updateSeriesPropagatesNoSuchElementExceptionToGlobalExceptionHandler() {
         ShowSeriesUpdateRequest request = new ShowSeriesUpdateRequest(true, false, false, null);
         doThrow(new NoSuchElementException("Series id: 10 not found"))
                 .when(watchpostCommandApi).updateShowSeriesState(10L, request);
 
-        ResponseEntity<Void> response = controller.updateSeries(10L, request);
-
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThatThrownBy(() -> controller.updateSeries(10L, request))
+                .isInstanceOf(NoSuchElementException.class)
+                .hasMessageContaining("Series id: 10 not found");
     }
 }

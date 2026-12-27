@@ -235,9 +235,20 @@ class WatchpostCommandServiceImplTest {
         when(showSeriesRepository.existsById(99L)).thenReturn(false);
 
         assertThatThrownBy(() -> service.manuallyAssignAniListIdAndFetchMetadata(99L, 143270L))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(NoSuchElementException.class);
 
         verifyNoInteractions(aniListApiService, showMetadataRepository, transactionOperations);
+    }
+
+    @Test
+    void manuallyAssignAniListIdThrowsNoSuchElementWhenAniListMediaMissing() {
+        when(showSeriesRepository.existsById(10L)).thenReturn(true);
+        when(aniListApiService.fetchAnimeMetadataById(10L, 999999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.manuallyAssignAniListIdAndFetchMetadata(10L, 999999L))
+                .isInstanceOf(NoSuchElementException.class);
+
+        verifyNoInteractions(transactionOperations, showMetadataRepository);
     }
 
     @Test
